@@ -1,0 +1,4 @@
+interface:
+  display_name: "音MAD制作"
+  short_description: "原曲と素材から、MIDIの準備・部分変速・人力歌唱・映像まで音MADを制作"
+  default_prompt: "$otomad で、渡した原曲のMP3と素材を使って、展開のある音MADをフル尺で作って。"
