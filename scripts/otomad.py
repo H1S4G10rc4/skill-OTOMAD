@@ -93,6 +93,40 @@ def scan(path):
                 candidates=candidates,warning="Check half/double tempo, pickup, actual downbeat and drift by ear.")
 
 
+def match_repeat(path, source_s, duration_s, from_s, to_s, rate=12000):
+    """Locate another use of the same recording with level-independent stereo correlation."""
+    if not all(map(math.isfinite,(source_s,duration_s,from_s,to_s))) or not (
+            source_s >= 0 and duration_s >= .15 and 0 <= from_s < to_s):
+        raise ValueError("Check reference, duration (>= 0.15 s) and search interval")
+    ref = read(path,source_s,duration_s,rate).astype("float64")
+    area = read(path,from_s,to_s-from_s,rate).astype("float64")
+    n = len(ref)
+    if len(area) < n:
+        raise ValueError("Search interval must contain the full reference")
+    ref -= ref.mean(axis=0)
+    power = np.sum(ref**2)
+    if power < 1e-10:
+        raise ValueError("Silent reference")
+    dot = sum(signal.correlate(y,x,mode="valid",method="fft")
+              for y,x in zip(area.T,ref.T))
+    def window_sum(x):
+        c = np.r_[0.,np.cumsum(x)]
+        return c[n:]-c[:-n]
+    energy = sum(window_sum(y*y) - window_sum(y)**2/n for y in area.T)
+    corr = dot / np.sqrt(power*np.maximum(1e-10,energy))
+    # Suppress the source itself, including starts that overlap it.
+    seconds = from_s+np.arange(len(corr))/rate
+    valid = (abs(seconds-source_s) >= n/rate-1e-8) & (energy > 1e-10)
+    if not valid.any():
+        raise ValueError("No separate non-silent search window")
+    top = int(np.argmax(np.where(valid,abs(corr),-1)))
+    other = valid & (abs(seconds-seconds[top]) > .08)
+    return dict(reference_s=source_s,match_s=float(seconds[top]),offset_s=float(seconds[top]-source_s),
+                correlation=float(corr[top]),
+                runner_up_abs=float(abs(corr[other]).max()) if other.any() else None,
+                warning="Candidate only. Check a second phrase and listen. A negative value means inverted polarity.")
+
+
 def clock(plan):
     marks = plan.get("anchors")
     if marks is None:
@@ -144,7 +178,7 @@ def fit(x, n, attack):
     # Synchronous overlap-add. Shared offset for both channels.
     if hop < 64:
         return signal.resample(x,n,axis=0)
-    y = np.zeros((size+hop*2,2),dtype="f")
+    y = np.zeros((size+hop*2,x.shape[1]),dtype="f")
     w = (.5-.5*np.cos(np.arange(hop)*np.pi/hop))[:,None]
     y[:2*hop] = v[:2*hop]
     for j in range(hop,size,hop):
@@ -331,12 +365,19 @@ def arrange(file, dest, reel):
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     actions=parser.add_subparsers(dest="command",required=True)
+    repeat=actions.add_parser("repeat",help="Locate a repeated excerpt in the same recording")
+    repeat.add_argument("file",type=Path)
+    for field in ("source_s","duration_s","from_s","to_s"):
+        repeat.add_argument(field,type=float)
     for cmd in ("scan","reel","render","meter"):
         p=actions.add_parser(cmd)
         p.add_argument("file",type=Path)
         if cmd in ("render","reel"):
             p.add_argument("dest",type=Path)
     args=parser.parse_args()
+    if args.command=="repeat":
+        print(json.dumps(match_repeat(args.file,args.source_s,args.duration_s,args.from_s,args.to_s),indent=2))
+        return
     if args.command=="meter":
         _,log=run("-i",args.file.resolve(),"-map","0:a:0","-af","ebur128=peak=true:framelog=verbose","-f","null","-")
         print(log.split("Summary:")[-1].strip())

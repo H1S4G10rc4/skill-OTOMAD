@@ -7,6 +7,7 @@
 | 実行 | 目的 |
 | --- | --- |
 | python TOOL scan music.mp3 | 曲の長さ、最初に音が出る時刻、周期と拍位置の候補。pulse_phase_s は拍周期内の剰余。最初の小節頭とは限らない。 |
+| python TOOL repeat music.wav 30 3 110 140 | 原曲の30秒から3秒間と似た波形を110〜140秒内で探す。全引数は秒。参照区間自体と重なる候補は除外し、左右を保ったまま正規化相互相関を計算する。 |
 | python TOOL reel plan.json work/listen01 | cuts を記載順に音量をそろえてつなぐ。reel.wav と開始位置の reel.json ができる。原音も併せて聴く。 |
 | python TOOL render plan.json work/mix01 | イベントのあるパート別のステレオWAV、原曲込みの preview.wav、発音位置と警告を含む cues.json を作る。 |
 | python TOOL meter master.mp4 | 最初の音声ストリームを最後までデコードして統合ラウドネス、LRA、トゥルーピークを表示する。WAVとMP3にも使える。映像は別途検査する。 |

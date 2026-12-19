@@ -20,6 +20,13 @@ def check(d):
     t=np.arange(sr*2)/sr
     audio=.22*np.sin(2*np.pi*440*t)
     tone=np.repeat(audio[:sr,None],2,axis=1).astype("f")
+    single=otomad.fit(tone[:,:1],sr//2,.012)
+    assert single.shape==(sr//2,1) and np.isfinite(single).all()
+    noise=np.random.default_rng(7).normal(0,.1,(sr*3,2)).astype("f")
+    noise[93000:117000]=-.4*noise[12000:36000]
+    wavfile.write(d/"splice.wav",sr,noise)
+    found=otomad.match_repeat(d/"splice.wav",.25,.5,1,2.8)
+    assert abs(found["match_s"]-93000/sr)<.0002 and found["correlation"]<-.99
     altered=otomad.warp(tone,sr,.015,[(19200,14400),(28800,31200)],"tone",[])
     for start,end in [(0,14400),(14400,31200),(31200,48000)]:
         chunk=altered[start+1200:end-1200,0]
